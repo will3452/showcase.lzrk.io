@@ -30,6 +30,40 @@ The local `array` mailer simulates contact delivery in memory. Run `php artisan 
 - Restore an older published version as a draft from the record’s history. Review it and publish when ready.
 - Pin a published agentic development note to place it above the latest published notes on the homepage.
 
+## Private tickets and agents
+
+In **Tickets** (`/admin/tickets`), file a PLAN or BUILD with a title and instructions. A direct BUILD accepts pasted text or a `.md` or `.txt` prompt imported into the editor. For a PLAN in **For review**, **Approve & queue BUILD** creates one linked BUILD with the approved Markdown as its prompt. Review successful BUILD results before closing them. Use **Return to queue** on a blocked ticket when the agent can try again.
+
+In **Agents** (`/admin/agents`), create an agent and select PLAN, BUILD, or both. Open the agent and issue a token. Copy it from the display into the worker host’s secret store. The app stores the token hash. Issuing another token replaces the previous one, and revoking a token ends its API access. Use a separate agent credential per worker.
+
+On the agent’s edit page, choose **Copy installation prompt** under **Hermes setup**. The prompt includes the queue URL and this agent’s permissions. Open **Preview prompt** to read it or copy it manually. Store the token separately on the worker host as `SHOWCASE_AGENT_TOKEN`.
+
+### Agent API
+
+The production API base is `https://showcase.lzrk.io/api/agent/v1`. Send the agent’s credential as `Authorization: Bearer <token>` and request `Accept: application/json`. The routes below are relative to the base.
+
+| Method and path | Response |
+| --- | --- |
+| `GET` on the base URL | `200` with `agent` (`id`, `name`, `allowed_types`) and the timing fields `lease_seconds`, `renew_after_seconds`, and `poll_after_seconds`. |
+| `POST /claims` | `200` with `claim` (`id`, `expires_at`), `server_time`, `expires_in_seconds`, and `ticket` (`id`, `type`, `title`, `prompt`, `source_plan_id`). Returns the current valid claim for this agent on a retry. `204` means no eligible ticket is available. |
+| `POST /claims/{id}/renew` | `200` with the updated `claim`, `server_time`, and `expires_in_seconds`. |
+| `POST /claims/{id}/result` | `200` with `claim_id`, `ticket_id`, `ticket_status`, and `outcome`. Submit a JSON body with `Content-Type: application/json`. |
+
+For a completed PLAN, send its Markdown in `plan_markdown`.
+
+```json
+{
+  "outcome": "completed",
+  "plan_markdown": "# Mobile layout plan\n\nCheck the Selected work section at 320 px.\n"
+}
+```
+
+For a completed BUILD, send a `summary`. You can also include `checks` as an array of strings and `links` as an array of HTTP or HTTPS URLs. For `blocked` or `failed`, include a `reason`. Both outcomes park the ticket for the owner. Result submissions receive `422` for invalid fields. A matching retry returns an already accepted result while that attempt is still current. A different result for the same attempt receives `409`.
+
+The default claim lasts 120 seconds. Follow the timing fields from the server and renew independently of the Hermes run. Use the last confirmed expiry to stop the run and its child work before the claim ends, or isolate attempts on the worker host. An expired claim returns to the queue and stale updates receive `409`. Unknown claims and claims belonging to another agent return `404`. Authentication or permission failures return `401` or `403`. Back off on `429`.
+
+Configure Hermes with this API base and its agent secret. Send a `GET` to the base URL to verify access, then use an owner-filed PLAN and its linked BUILD to test the pilot. On the existing worker host, verify that loss of a claim stops or isolates the original run before testing automated BUILD reassignment.
+
 ## Automatic deployments
 
 A push to `main` starts the **Build Hostinger release** workflow. GitHub Actions runs the tests, builds the frontend, and publishes a production archive and its checksum on the `deploy-<commit>` release. Hostinger’s cron job checks `main` every minute for a matching release, validates the archive, and deploys it when ready.

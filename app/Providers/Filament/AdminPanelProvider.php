@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Resources\Content\ContentEntryResource;
+use App\Filament\Resources\TicketAgents\TicketAgentResource;
+use App\Filament\Resources\Tickets\TicketResource;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -28,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->brandName('Showcase admin')
             ->colors(['primary' => Color::Emerald])
-            ->resources([ContentEntryResource::class])
+            ->resources([ContentEntryResource::class, TicketResource::class, TicketAgentResource::class])
             ->unsavedChangesAlerts()
             ->middleware([
                 EncryptCookies::class,
