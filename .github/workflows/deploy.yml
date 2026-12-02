@@ -1,0 +1,175 @@
+name: Build Hostinger release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the pushed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: intl, mbstring, pdo_sqlite, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies and build assets
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci --ignore-scripts
+          npm run build
+          php artisan filament:assets
+
+      - name: Run Laravel tests
+        run: |
+          cp env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan test
+
+      - name: Keep production Composer dependencies
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+
+      - name: Create and check the deployment bundle
+        run: |
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          bundle="$RUNNER_TEMP/showcase-bundle"
+          output="$RUNNER_TEMP/showcase-release"
+          mkdir -p "$bundle/bootstrap/cache" "$bundle/public" "$output"
+          cp -a app config database resources routes vendor artisan composer.json composer.lock "$bundle/"
+          cp -a bootstrap/app.php bootstrap/providers.php "$bundle/bootstrap/"
+          rsync -a --exclude='/hot' --exclude='/storage' public/ "$bundle/public/"
+          find "$bundle" -type f \( -name '.env' -o -name '.env.*' -o -name 'auth.json' -o -name '*.sqlite' \) -delete
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/REVISION"
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/public/revision.txt"
+          tar -czf "$output/showcase.tar.gz" -C "$bundle" .
+
+          python3 - "$output/showcase.tar.gz" "$GITHUB_SHA" <<'PY'
+          import sys
+          import tarfile
+          from pathlib import PurePosixPath
+
+          archive, revision = sys.argv[1:]
+          allowed_roots = {
+              "REVISION", "app", "artisan", "bootstrap", "composer.json", "composer.lock",
+              "config", "database", "public", "resources", "routes", "vendor",
+          }
+          required = {
+              "REVISION", "artisan", "bootstrap/app.php", "bootstrap/cache",
+              "bootstrap/providers.php", "database/migrations", "public/.htaccess",
+              "public/build/manifest.json", "public/css/filament", "public/fonts/filament",
+              "public/index.php", "public/js/filament", "public/revision.txt",
+              "resources/views", "routes/web.php", "vendor/autoload.php",
+          }
+          members = {}
+          with tarfile.open(archive, "r:gz") as bundle:
+              for member in bundle:
+                  path = PurePosixPath(member.name)
+                  if not (member.isfile() or member.isdir()) or path.is_absolute() or ".." in path.parts:
+                      raise SystemExit(f"Unexpected archive entry: {member.name}")
+                  if not path.parts:
+                      continue
+                  if path.parts[0] not in allowed_roots or any(
+                      part in {".env", ".git", "auth.json", "node_modules"} or part.startswith(".env.")
+                      for part in path.parts
+                  ):
+                      raise SystemExit(f"Unexpected archive path: {path}")
+                  if path.parts[:2] == ("bootstrap", "cache") and len(path.parts) > 2:
+                      raise SystemExit(f"Unexpected cached file: {path}")
+                  if path.suffix == ".sqlite":
+                      raise SystemExit(f"Unexpected database file: {path}")
+                  members[path.as_posix()] = member
+              if missing := required - members.keys():
+                  raise SystemExit(f"Required archive paths missing: {', '.join(sorted(missing))}")
+              for marker in ("REVISION", "public/revision.txt"):
+                  if bundle.extractfile(members[marker]).read() != f"{revision}\n".encode():
+                      raise SystemExit(f"Revision marker does not match the tested commit: {marker}")
+          PY
+
+          cd "$output"
+          sha256sum showcase.tar.gz > showcase.tar.gz.sha256
+
+      - name: Store the tested bundle for the release job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: showcase-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/showcase-release/showcase.tar.gz
+            ${{ runner.temp }}/showcase-release/showcase.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    name: Publish the tested revision
+    if: github.repository == 'will3452/showcase.lzrk.io' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Retrieve the tested bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: showcase-${{ github.sha }}
+          path: ${{ runner.temp }}/showcase-release
+
+      - name: Publish commit-addressed release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          cd "$RUNNER_TEMP/showcase-release"
+          sha256sum --check showcase.tar.gz.sha256
+
+          tag="deploy-$GITHUB_SHA"
+          ref="repos/$GITHUB_REPOSITORY/git/ref/tags/$tag"
+          if ! target="$(gh api "$ref" --jq '.object.type + ":" + .object.sha' 2>/dev/null)"; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              --raw-field "ref=refs/tags/$tag" --raw-field "sha=$GITHUB_SHA" --silent
+            target="commit:$GITHUB_SHA"
+          fi
+          if [[ "$target" != "commit:$GITHUB_SHA" ]]; then
+            echo "::error::The release tag points to a different commit."
+            exit 1
+          fi
+
+          assets=(showcase.tar.gz showcase.tar.gz.sha256)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets > "$RUNNER_TEMP/release-metadata.json" 2>/dev/null; then
+            if jq -e '.isDraft' "$RUNNER_TEMP/release-metadata.json" > /dev/null; then
+              gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+            elif jq -e '[.assets[] | select(.size > 0) | .name] | sort == ["showcase.tar.gz", "showcase.tar.gz.sha256"]' "$RUNNER_TEMP/release-metadata.json" > /dev/null; then
+              echo "Release $tag already contains both deployment assets."
+            else
+              echo "::error::Existing published release is incomplete: $tag"
+              exit 1
+            fi
+          else
+            gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+              --title "Showcase ${GITHUB_SHA:0:12}" --notes "Deployment bundle for commit $GITHUB_SHA."
+          fi

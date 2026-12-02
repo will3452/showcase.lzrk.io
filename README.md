@@ -30,7 +30,17 @@ The local `array` mailer simulates contact delivery in memory. Run `php artisan 
 - Restore an older published version as a draft from the record’s history. Review it and publish when ready.
 - Pin a published agentic development note to place it above the latest published notes on the homepage.
 
-## Deploy to Hostinger
+## Automatic deployments
+
+A push to `main` starts the **Build Hostinger release** workflow. GitHub Actions runs the tests, builds the frontend, and publishes a production archive and its checksum on the `deploy-<commit>` release. Hostinger’s cron job checks `main` every minute for a matching release, validates the archive, and deploys it when ready.
+
+Hostinger keeps the production `.env` and writable storage in the site’s private `shared` directory. Each deployment links to those files and serves only the new release’s `public` directory. The archive contains application files and built assets. GitHub receives the public source and build artifacts.
+
+For a new Hostinger installation, upload `scripts/deploy-hostinger.sh` to the site’s private root, beside `shared`, `releases`, and `public_html`. In **Advanced → Cron Jobs**, add a custom job that invokes the script with `/bin/bash` and its absolute path. The script expects `public_html` to be a symlink to the active release’s `public` directory. [Hostinger cron setup](https://www.hostinger.com/support/1583465-how-to-set-up-a-cron-job-at-hostinger/)
+
+Read the GitHub Actions run for build failures and the Hostinger cron output for deployment failures. Hostinger restores the previous document root if the new release fails its live checks. Database changes apply before the document root switches, so use migrations that let the previous release continue to run.
+
+## Initial Hostinger setup
 
 1. Add `showcase.lzrk.io` in hPanel, point its DNS at the hosting target, and enable HTTPS. Confirm the hosting plan provides PHP 8.3 or newer, the PHP extensions Laravel requires, and MariaDB. Hostinger provides Composer 2 over SSH on Web Premium, Business, and Cloud plans. [Laravel server requirements](https://laravel.com/docs/13.x/deployment#server-requirements), [Hostinger MariaDB](https://www.hostinger.com/support/1583226-which-database-management-system-is-used-at-hostinger/), [Hostinger Composer](https://www.hostinger.com/support/5792078-how-to-use-composer-at-hostinger/)
 2. Deploy the Laravel project from its Git repository into a private application directory. On a VPS, set the website document root to Laravel’s `public/` directory. On shared hosting, keep the application and `.env` outside the fixed document root. Copy the contents of Laravel’s `public/`, including `.htaccess`, into the document root. Put an `index.php` there that loads the app’s `public/index.php` using its actual filesystem path, for example `require dirname(__DIR__).'/showcase/public/index.php';` for sibling `public_html` and `showcase` directories. When updating the public files, retain that loader. Laravel’s `storage` and `bootstrap/cache` directories need to be writable by PHP. [Hostinger document root](https://www.hostinger.com/support/1583494-what-is-the-path-to-your-website-s-root-home-directory-and-how-to-change-it-in-hostinger/)
