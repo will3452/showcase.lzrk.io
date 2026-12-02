@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f8f5ef">
-    <title>{{ isset($pageTitle) ? $pageTitle.' — '.$siteName : $siteName.' — Software Developer' }}</title>
+    <meta name="theme-color" content="#f7f5f1">
+    <title>{{ isset($pageTitle) ? $pageTitle.' — '.$siteName : $siteName.' — '.($profile['role'] ?? 'Software Developer') }}</title>
     @if (filled($pageDescription ?? null))
         <meta name="description" content="{{ $pageDescription }}">
     @endif
@@ -29,8 +29,8 @@
             <a class="wordmark" href="{{ route('showcase.home') }}">{{ $siteName }}</a>
             <nav class="site-nav" aria-label="Main">
                 <a href="{{ route('showcase.home') }}#work">Work</a>
-                <a href="{{ route('showcase.home') }}#resume">Résumé</a>
                 <a href="{{ route('showcase.home') }}#notes">Notes</a>
+                <a href="{{ route('showcase.home') }}#resume">Résumé</a>
             </nav>
         </header>
 

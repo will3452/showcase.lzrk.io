@@ -7,7 +7,7 @@
         <p class="entry-summary">What I’m learning and trying next</p>
 
         @forelse ($notes as $note)
-            @include('showcase.note-preview', ['note' => $note, 'pinned' => false])
+            @include('showcase.note-preview', ['note' => $note, 'heading' => 'h2'])
         @empty
             <p>No notes have been published yet.</p>
         @endforelse

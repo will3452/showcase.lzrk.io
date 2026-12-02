@@ -51,8 +51,8 @@ class DatabaseSeeder extends Seeder
             ['profile', 'profile', [
                 'title' => 'William Galas',
                 'role' => 'Software Developer · Systems Architecture',
-                'summary' => 'Exploring agentic development',
-                'body' => 'I build full-stack applications and design backend systems. I’m curious about where coding agents fit into the work.',
+                'summary' => 'I build software that solves real problems',
+                'body' => 'Full-stack development, systems architecture, and hands-on work with coding agents.',
                 'contact_url' => 'https://lzrk.io/#contact',
             ]],
             ['availability', 'availability', [
@@ -98,7 +98,7 @@ class DatabaseSeeder extends Seeder
             ]],
             ['note', 'working-with-coding-agents', [
                 'title' => 'How I work with coding agents',
-                'summary' => 'My workflow for delegating small changes and checking them before merging.',
+                'summary' => 'I review the diff, run the tests, and try the affected workflow myself before merging.',
                 'category' => 'agentic-development',
                 'body' => 'I use coding agents for bug fixes and small features. I give the agent a focused task, review the diff, run the tests, and try the affected workflow myself before merging. I’m exploring where this workflow fits into the way I build software.',
             ]],

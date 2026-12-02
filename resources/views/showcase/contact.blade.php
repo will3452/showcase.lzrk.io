@@ -1,4 +1,4 @@
-<section class="contact-section" id="contact" aria-labelledby="contact-heading">
+<section class="page-section contact-section" id="contact" aria-labelledby="contact-heading">
     <div>
         <h2 id="contact-heading">Contact</h2>
         <p class="section-description">Have a role or project in mind? Send me a message.</p>

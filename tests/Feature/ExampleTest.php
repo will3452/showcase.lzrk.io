@@ -19,7 +19,9 @@ class ExampleTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertSeeText('Exploring agentic development')
+            ->assertSeeText('I build software that solves real problems')
+            ->assertSeeText('Full-stack development, systems architecture, and hands-on work with coding agents.')
+            ->assertSeeText('I review the diff, run the tests, and try the affected workflow myself before merging.')
             ->assertSeeText('Pyesio')
             ->assertSeeText('Download résumé (PDF)');
 
