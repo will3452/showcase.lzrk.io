@@ -1,5 +1,7 @@
 @extends('layouts.showcase')
 
+@use('App\Support\ShowcaseLinks')
+
 @section('content')
     @php
         $assetParameters = ['entry' => $entry];
@@ -36,12 +38,12 @@
 
         @if (filled($payload['body'] ?? null))
             <div class="prose entry-copy">
-                {!! Str::markdown($payload['body'], ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}
+                {{ ShowcaseLinks::markdown($payload['body']) }}
             </div>
         @endif
 
         @if (filled($payload['url'] ?? null))
-            <p class="entry-action"><a class="text-link" href="{{ $payload['url'] }}">Visit project</a></p>
+            <p class="entry-action"><x-showcase-link class="text-link" :href="$payload['url']">Visit project</x-showcase-link></p>
         @endif
 
         @if (filled($payload['pdf_path'] ?? null))

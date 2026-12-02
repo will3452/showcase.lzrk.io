@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\ContentEntry;
 use App\Models\User;
 use App\Services\ContentPublisher;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -97,6 +99,36 @@ class PublicationTest extends TestCase
         $publisher->restoreAsDraft($resume, $first);
         $restored = $publisher->publish($resume);
         $this->get(route('showcase.asset', [$resume, $restored, 'pdf']))->assertStreamedContent('%PDF-1.4 first');
+    }
+
+    public function test_public_project_and_markdown_links_open_a_new_tab_for_other_hosts(): void
+    {
+        $this->withoutVite();
+        $work = ContentEntry::query()->create([
+            'kind' => 'work',
+            'slug' => 'solar-project',
+            'draft' => [
+                'title' => 'Solar project',
+                'summary' => 'A featured project.',
+                'url' => 'https://solar.lzrk.io/',
+                'body' => '[Documentation](https://example.com/docs) · [Notes](https://SHOWCASE.lzrk.io/notes) · [Contact](/#contact) · [Email](mailto:hello@example.com)',
+            ],
+        ]);
+        $publisher = app(ContentPublisher::class);
+        $publisher->publish($work);
+
+        $page = $this->get('https://showcase.lzrk.io/work/solar-project')->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML($page->getContent(), LIBXML_NOERROR);
+        $links = new DOMXPath($document);
+
+        foreach (['https://solar.lzrk.io/', 'https://example.com/docs'] as $url) {
+            $this->assertCount(1, $links->query('//a[@href="'.$url.'" and @target="_blank" and @rel="noopener noreferrer"]'));
+        }
+
+        foreach (['https://SHOWCASE.lzrk.io/notes', '/#contact', 'mailto:hello@example.com'] as $url) {
+            $this->assertCount(1, $links->query('//a[@href="'.$url.'" and not(@target)]'));
+        }
     }
 
     private function note(string $slug, string $body): ContentEntry

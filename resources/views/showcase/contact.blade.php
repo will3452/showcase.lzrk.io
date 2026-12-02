@@ -3,7 +3,7 @@
         <h2 id="contact-heading">Contact</h2>
         <p class="section-description">Have a role or project in mind? Send me a message.</p>
         @if (filled($profile['contact_url'] ?? null))
-            <a class="text-link alternate-contact" href="{{ $profile['contact_url'] }}">Other ways to reach me</a>
+            <x-showcase-link class="text-link alternate-contact" :href="$profile['contact_url']">Other ways to reach me</x-showcase-link>
         @endif
     </div>
 

@@ -1,5 +1,7 @@
 @extends('layouts.showcase')
 
+@use('App\Support\ShowcaseLinks')
+
 @section('content')
     <section class="hero" aria-labelledby="showcase-title">
         @php($heroTitle = $profile['summary'] ?? null)
@@ -78,7 +80,7 @@
                     @php($award = $entry->publishedRevision->payload)
                     <li>
                         @if (filled($award['url'] ?? null))
-                            <a class="text-link award-title" href="{{ $award['url'] }}">{{ $award['title'] }}</a>
+                            <x-showcase-link class="text-link award-title" :href="$award['url']">{{ $award['title'] }}</x-showcase-link>
                         @else
                             <p class="award-title">{{ $award['title'] }}</p>
                         @endif
@@ -97,7 +99,7 @@
             @endif
             @if (filled($resumePayload['body'] ?? null))
                 <div class="prose resume-copy">
-                    {!! Str::markdown($resumePayload['body'], ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}
+                    {{ ShowcaseLinks::markdown($resumePayload['body']) }}
                 </div>
             @elseif (filled($resumePayload['summary'] ?? null))
                 <p class="resume-copy">{{ $resumePayload['summary'] }}</p>
