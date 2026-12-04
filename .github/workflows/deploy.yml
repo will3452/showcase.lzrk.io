@@ -49,6 +49,11 @@ jobs:
           php artisan key:generate --force --no-interaction
           php artisan test
 
+      - name: Run Hermes worker tests
+        run: |
+          bash -n public/hermes/install.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/Worker
+
       - name: Keep production Composer dependencies
         run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
 
@@ -80,6 +85,7 @@ jobs:
               "REVISION", "artisan", "bootstrap/app.php", "bootstrap/cache",
               "bootstrap/providers.php", "database/migrations", "public/.htaccess",
               "public/build/manifest.json", "public/css/filament", "public/fonts/filament",
+              "public/hermes/install.sh", "public/hermes/runtime.py", "public/hermes/worker.py",
               "public/index.php", "public/js/filament", "public/revision.txt",
               "resources/views", "routes/web.php", "vendor/autoload.php",
           }

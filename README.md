@@ -36,7 +36,13 @@ In **Tickets** (`/admin/tickets`), file a PLAN or BUILD with a title and instruc
 
 In **Agents** (`/admin/agents`), create an agent and select PLAN, BUILD, or both. Open the agent and issue a token. Copy it from the display into the worker host’s secret store. The app stores the token hash. Issuing another token replaces the previous one, and revoking a token ends its API access. Use a separate agent credential per worker.
 
-On the agent’s edit page, choose **Copy installation prompt** under **Hermes setup**. The prompt includes the queue URL and this agent’s permissions. Open **Preview prompt** to read it or copy it manually. Store the token separately on the worker host as `SHOWCASE_AGENT_TOKEN`.
+### Connect Hermes on Ubuntu
+
+On the agent’s edit page, click **Copy setup command**. On Ubuntu, open the project checkout and paste the command into Bash as the same user who runs Hermes. The installer uses the Hermes executable in that user’s `PATH` and the existing token at `~/.config/showcase/SHOWCASE_AGENT_TOKEN` with mode `0600`.
+
+The command downloads and verifies the installer and worker files. The installer checks the token, agent identity, permitted ticket types, project directory, and Hermes runtime before starting `showcase-worker.service` as a systemd user service. It prints the service status or the blocker it found. To update the worker, copy and run the current command from the same project checkout.
+
+Use `systemctl --user status showcase-worker.service` to check the worker and `journalctl --user -u showcase-worker.service` to view its logs. For a headless worker that must run after logout, use an Ubuntu account configured to keep its systemd user manager running.
 
 ### Agent API
 
@@ -62,7 +68,7 @@ For a completed BUILD, send a `summary`. You can also include `checks` as an arr
 
 The default claim lasts 120 seconds. Follow the timing fields from the server and renew independently of the Hermes run. Use the last confirmed expiry to stop the run and its child work before the claim ends, or isolate attempts on the worker host. An expired claim returns to the queue and stale updates receive `409`. Unknown claims and claims belonging to another agent return `404`. Authentication or permission failures return `401` or `403`. Back off on `429`.
 
-Configure Hermes with this API base and its agent secret. Send a `GET` to the base URL to verify access, then use an owner-filed PLAN and its linked BUILD to test the pilot. On the existing worker host, verify that loss of a claim stops or isolates the original run before testing automated BUILD reassignment.
+The Ubuntu installer verifies access with `GET` on the base URL. File a small PLAN ticket and approve its result to exercise the linked BUILD and owner review. The worker renews its claim while Hermes works and stops its local run if it loses the claim.
 
 ## Automatic deployments
 

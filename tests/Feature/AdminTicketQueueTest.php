@@ -49,7 +49,7 @@ class AdminTicketQueueTest extends TestCase
         $this->assertSame($prompt.'Add the 320 px check.', $ticket->prompt);
     }
 
-    public function test_hermes_installation_prompt_uses_the_agent_scope_and_keeps_credentials_private(): void
+    public function test_hermes_setup_command_pins_installer_files_and_keeps_credentials_private(): void
     {
         $agent = TicketAgent::query()->create(['name' => 'Hermes', 'can_build' => true]);
         $token = $agent->issueToken();
@@ -60,11 +60,15 @@ class AdminTicketQueueTest extends TestCase
 
         $this->get($agentUrl)
             ->assertOk()
-            ->assertSeeText('Copy installation prompt')
-            ->assertSeeText('Queue API base is https://private-showcase.example.test/api/agent/v1')
-            ->assertSeeText('Expected agent ID is '.$agent->id.'.')
-            ->assertSeeText('Ticket types at prompt generation are BUILD.')
-            ->assertSeeText('SHOWCASE_AGENT_TOKEN')
+            ->assertSeeText('Copy setup command')
+            ->assertSeeText('https://private-showcase.example.test/api/agent/v1')
+            ->assertSeeText('https://private-showcase.example.test/hermes/install.sh')
+            ->assertSeeText('--agent-id '.$agent->id)
+            ->assertSee('$(pwd -P)')
+            ->assertSeeText(hash_file('sha256', public_path('hermes/install.sh')))
+            ->assertSeeText(hash_file('sha256', public_path('hermes/worker.py')))
+            ->assertSeeText(hash_file('sha256', public_path('hermes/runtime.py')))
+            ->assertDontSeeText('Copy installation prompt')
             ->assertDontSee($token)
             ->assertDontSee($agent->token_hash);
     }

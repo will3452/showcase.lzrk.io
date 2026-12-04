@@ -4,7 +4,7 @@ namespace App\Filament\Resources\TicketAgents\Pages;
 
 use App\Filament\Resources\TicketAgents\TicketAgentResource;
 use App\Models\TicketAgent;
-use App\Support\HermesSetupPrompt;
+use App\Support\HermesSetupCommand;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -31,7 +31,7 @@ class EditTicketAgent extends EditRecord
     public function getFooter(): ?View
     {
         return view('filament.ticket-agents.edit-footer', [
-            'setupPrompt' => HermesSetupPrompt::forAgent($this->getRecord()),
+            'setupCommand' => HermesSetupCommand::forAgent($this->getRecord()),
         ]);
     }
 
