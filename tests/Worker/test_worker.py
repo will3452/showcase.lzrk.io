@@ -13,7 +13,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 WORKER = Path(__file__).resolve().parents[2] / 'public/hermes/worker.py'
@@ -200,6 +200,39 @@ class WorkerIntegrationTest(unittest.TestCase):
         adapter_pid = int((self.project / 'starts').read_text().strip())
         with self.assertRaises(ProcessLookupError):
             os.kill(adapter_pid, 0)
+
+
+class WorkerConnectionTest(unittest.TestCase):
+    ipv4_address = ('192.0.2.10', 443)
+    ipv6_address = ('2001:db8::10', 443, 0, 0)
+    ipv4_dns = (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ipv4_address)
+    ipv6_dns = (socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ipv6_address)
+
+    def setUp(self):
+        self.connect = runpy.run_path(str(WORKER))['connect_for_https']
+
+    def test_ipv6_first_dns_does_not_delay_a_reachable_ipv4_address(self):
+        second_ipv6 = (*self.ipv6_dns[:4], ('2001:db8::11', 443, 0, 0))
+        addresses = [self.ipv6_dns, second_ipv6, self.ipv4_dns]
+        with patch.object(socket, 'getaddrinfo', return_value=addresses), patch.object(socket, 'socket') as create_socket:
+            self.assertIs(self.connect(('showcase.test', 443), 5), create_socket.return_value)
+
+        create_socket.assert_called_once_with(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+        create_socket.return_value.connect.assert_called_once_with(self.ipv4_address)
+
+    def test_ipv6_fallback_preserves_the_remaining_connection_budget(self):
+        ipv4_socket, ipv6_socket = Mock(), Mock()
+        ipv4_socket.connect.side_effect = TimeoutError()
+        addresses = [self.ipv4_dns, self.ipv6_dns]
+        with patch.object(socket, 'getaddrinfo', return_value=addresses):
+            with patch.object(socket, 'socket', side_effect=[ipv4_socket, ipv6_socket]):
+                with patch.dict(self.connect.__globals__, {'now': Mock(side_effect=[0, 0, 2.5, 2.6])}):
+                    self.assertIs(self.connect(('showcase.test', 443), 5), ipv6_socket)
+
+        ipv4_socket.settimeout.assert_called_once_with(2.5)
+        ipv4_socket.close.assert_called_once_with()
+        ipv6_socket.connect.assert_called_once_with(self.ipv6_address)
+        self.assertEqual([call.args[0] for call in ipv6_socket.settimeout.call_args_list], [2.5, 2.4])
 
 
 class HermesRuntimeContractTest(unittest.TestCase):

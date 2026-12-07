@@ -20,7 +20,7 @@ import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 
 STOP = threading.Event()
@@ -55,6 +55,48 @@ def now():
     if hasattr(time, "CLOCK_BOOTTIME"):
         return time.clock_gettime(time.CLOCK_BOOTTIME)
     return time.monotonic()
+
+
+def connect_for_https(address, timeout, source_address=None):
+    deadline = now() + timeout
+    addresses = sorted(
+        socket.getaddrinfo(*address, type=socket.SOCK_STREAM),
+        key=lambda entry: entry[0] != socket.AF_INET,
+    )
+    last_error = OSError("No TCP addresses were available.")
+    for index, (family, kind, protocol, _, destination) in enumerate(addresses):
+        remaining = deadline - now()
+        if remaining <= 0:
+            break
+        connection = None
+        try:
+            connection = socket.socket(family, kind, protocol)
+            # Leave time for fallback when a network family or address is unreachable.
+            connection.settimeout(remaining / (len(addresses) - index))
+            if source_address is not None:
+                connection.bind(source_address)
+            connection.connect(destination)
+            remaining = deadline - now()
+            if remaining <= 0:
+                raise TimeoutError("The TCP connection deadline elapsed.")
+            connection.settimeout(remaining)
+            return connection
+        except OSError as error:
+            if connection is not None:
+                connection.close()
+            last_error = error
+    raise last_error
+
+
+class QueueHTTPSHandler(HTTPSHandler):
+    def do_open(self, http_class, req, **connection_options):
+        def connection_for_request(*args, **kwargs):
+            connection = http_class(*args, **kwargs)
+            connection._create_connection = connect_for_https
+            return connection
+
+        # The standard handler still owns verified TLS, SNI, and proxy tunneling.
+        return super().do_open(connection_for_request, req, **connection_options)
 
 
 def api_base(value, allow_loopback_http):
@@ -98,7 +140,7 @@ def read_token():
 class Api:
     def __init__(self, base, token):
         self.base = base
-        self.opener = build_opener(NoRedirect())
+        self.opener = build_opener(NoRedirect(), QueueHTTPSHandler())
         self.headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
         self.inflight = None
 
